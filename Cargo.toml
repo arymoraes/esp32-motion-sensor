@@ -20,13 +20,15 @@ opt-level = "z"
 [features]
 default = []
 
-experimental = ["esp-idf-svc/experimental"]
+experimental = []
 
 [dependencies]
-log = "0.4"
-esp-idf-svc = "0.51"
-esp-idf-sys = { version = "0.36", features = ["binstart"] }
-esp-idf-hal = "0.45.2"
+anyhow = "1"
+esp-idf-sys = "=0.35.0"
+esp-idf-hal = "=0.44.1"
+smart-leds = "0.4"
+ws2812-esp32-rmt-driver = { version = "0.10", features = ["smart-leds-trait"] }
+
 
 # --- Optional Embassy Integration ---
 # esp-idf-svc = { version = "0.51", features = ["critical-section", "embassy-time-driver", "embassy-sync"] }
@@ -46,5 +48,5 @@ esp-idf-hal = "0.45.2"
 # critical-section = { version = "1.1", features = ["std"], default-features = false }
 
 [build-dependencies]
-embuild = "0.33"
+embuild = { version = "0.33", features = ["espidf"] }
 toml = "0.8"

@@ -1,39 +1,51 @@
+use anyhow::Result;
 use esp_idf_hal::gpio::PinDriver;
 use esp_idf_hal::peripherals::Peripherals;
 use esp_idf_sys as _;
-use std::{thread, time::Duration};
+use smart_leds::{SmartLedsWrite, RGB8};
+use std::time::{Duration, Instant};
+use ws2812_esp32_rmt_driver::Ws2812Esp32Rmt;
 
-mod http;
-mod wifi;
+fn write_solid(strip: &mut Ws2812Esp32Rmt, n: usize, color: RGB8) -> Result<()> {
+    strip.write((0..n).map(|_| color))?;
+    Ok(())
+}
 
-fn main() {
-    // It is necessary to call this function once. Otherwise some patches to the runtime
-    // implemented by esp-idf-sys might not link properly. See https://github.com/esp-rs/esp-idf-template/issues/71
-    esp_idf_svc::sys::link_patches();
+fn main() -> Result<()> {
+esp_idf_sys::link_patches();
 
-    // Bind the log crate to the ESP Logging facilities
-    esp_idf_svc::log::EspLogger::initialize_default();
-
-    // Initialize Wi-fi related functionality
-    wifi::init();
 
     let peripherals = Peripherals::take().unwrap();
-    // Motion sensor is wired at GPI04
-    let motion_sensor = PinDriver::input(peripherals.pins.gpio4).unwrap();
 
-    println!("Motion sensor initialized on GPIO4");
+    // PIR / motion sensor on GPIO4
+    let motion = PinDriver::input(peripherals.pins.gpio4)?;
+
+    // WS2812B data on GPIO18 (RMT channel 0)
+    let mut strip = Ws2812Esp32Rmt::new(peripherals.rmt.channel0, peripherals.pins.gpio18)?;
+
+    const LED_COUNT: usize = 30; // <-- change this
+    let on = RGB8 { r: 120, g: 120, b: 120 };
+    let off = RGB8 { r: 0, g: 0, b: 0 };
+
+    write_solid(&mut strip, LED_COUNT, off)?;
+
+    let mut off_at: Option<Instant> = None;
 
     loop {
-        // Read the motion sensor pin state
-        let motion_detected = motion_sensor.is_high();
-
-        if motion_detected {
-            http::handle_movement();
-        } else {
-            println!("No motion detected.");
+        if motion.is_high() {
+            write_solid(&mut strip, LED_COUNT, on)?;
+            off_at = Some(Instant::now() + Duration::from_secs(5));
+            println!("✅ Motion -> LEDs ON");
         }
 
-        // Delay for 1 second
-        thread::sleep(Duration::from_secs(1));
+        if let Some(t) = off_at {
+            if Instant::now() >= t {
+                write_solid(&mut strip, LED_COUNT, off)?;
+                off_at = None;
+                println!("💤 LEDs OFF");
+            }
+        }
+
+        std::thread::sleep(Duration::from_millis(50));
     }
 }
